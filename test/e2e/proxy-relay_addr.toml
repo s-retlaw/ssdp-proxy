@@ -1,0 +1,5 @@
+# e2e config: docker networks stand in for the client network (10.71.1.0/24) and device network (10.71.5.0/24).
+clients = { iface = "eth0", subnet = "10.71.1.0/24" }
+devices = { iface = "eth1", subnet = "10.71.5.0/24" }
+reply_mode = "relay_addr"
+stats_interval_secs = 5

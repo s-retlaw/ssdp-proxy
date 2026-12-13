@@ -1,0 +1,5 @@
+/target
+/dist
+/deploy/config.toml
+# Private planning notes (kept outside the repo)
+/RUST-RELAY-SPEC.md

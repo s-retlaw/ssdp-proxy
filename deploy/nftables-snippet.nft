@@ -1,0 +1,19 @@
+# Firewall rules for the proxy host, for an nftables `input` chain with
+# policy drop. Replace the addresses with your own:
+#   CLIENT_IF  = clients.iface   CLIENT_NET = clients.subnet
+#   DEVICE_IF  = devices.iface   DEVICE_NET = devices.subnet   DEVICE_ADDR = proxy's devices-side IP
+#
+# 1. Receive SSDP multicast on both sides (searches from clients, NOTIFY from devices).
+iifname "eth0" ip saddr 192.168.1.0/24 ip daddr 239.255.255.250 udp dport 1900 accept
+iifname "eth1" ip saddr 192.168.5.0/24 ip daddr 239.255.255.250 udp dport 1900 accept
+#
+# 2. Receive device replies on the per-search ports. Any source port: some DIAL
+#    devices answer from ephemeral ports. Conntrack will NOT match these (the
+#    search went to a multicast address), so this explicit rule is required.
+iifname "eth1" ip saddr 192.168.5.0/24 ip daddr 192.168.5.10 udp dport 41900-41999 accept
+#
+# 3. IGMP, so switches with IGMP snooping keep delivering 239.255.255.250.
+ip protocol igmp accept
+#
+# The output chain must allow the proxy's raw sends to the client network
+# (default nftables output policy is accept).

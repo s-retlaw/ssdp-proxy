@@ -1,0 +1,77 @@
+# ssdp-proxy configuration (install as /etc/ssdp-proxy/config.toml).
+#
+# Only `clients` and `devices` are required. Every other key is optional;
+# the values shown are the built-in defaults.
+#
+# Terminology:
+#   clients = the network where phones/laptops search (e.g. your main/trusted VLAN)
+#   devices = the network where the Rokus/TVs/DIAL devices live (e.g. IoT/media VLAN)
+# The proxy host needs an IPv4 address on both, on the interfaces named here.
+
+# ---- REQUIRED: change these to match your host -----------------------------
+clients = { iface = "eth0", subnet = "192.168.1.0/24" }
+devices = { iface = "eth1", subnet = "192.168.5.0/24" }
+
+# ---- Optional ---------------------------------------------------------------
+
+# Device-network hosts whose replies/NOTIFYs are relayed. Empty = the whole
+# devices subnet. Restricting to your streaming devices is tighter:
+# device_sources = ["192.168.5.20", "192.168.5.21"]
+device_sources = []
+
+# Only searches (M-SEARCH ST) and announcements (NOTIFY NT) of these types are
+# relayed, case-insensitive. Defaults cover Roku and DIAL (YouTube, Netflix
+# "cast" to Roku/smart TVs). Remove "ssdp:all" to stop catch-all searches from
+# revealing every device on the devices network.
+st_allow = [
+  "roku:ecp",
+  "urn:dial-multiscreen-org:service:dial:1",
+  "ssdp:all",
+  "upnp:rootdevice",
+]
+
+# Each search gets its own source port from this range on the devices-side
+# address. Your firewall must accept UDP to these ports from the devices subnet.
+port_range = { start = 41900, end = 41999 }
+max_mappings = 100
+
+# A search's mapping lives for min(MX, mx_cap_secs) + expiry_grace_secs.
+# default_mx_secs is used when MX is missing or unparsable.
+mx_cap_secs = 5
+default_mx_secs = 3
+expiry_grace_secs = 2
+
+# Per-client token bucket for searches.
+rate_per_sec = 20.0
+burst = 40.0
+
+# Per-device token bucket for NOTIFY relayed to the client network, so a
+# chatty or broken device cannot flood it. Rokus send a few per minute.
+notify_rate_per_sec = 10.0
+notify_burst = 30.0
+
+# Replies delivered per search, in total and per responding device; extra
+# replies are dropped. The per-device cap stops one misbehaving device from
+# crowding out the others.
+max_replies_per_search = 256
+max_replies_per_device = 32
+
+# IP TTL of replies delivered to clients. They are on-link, so a small TTL
+# keeps device-sourced packets from ever being routed further.
+reply_ttl = 2
+
+# "spoof"      (default) deliver each reply with the device's own IP:port as
+#              the source, using a raw socket (needs CAP_NET_RAW). Clients see
+#              exactly what they would on a flat network.
+# "relay_addr" deliver replies from the proxy's own client-network address
+#              (plain UDP). Use only if some client rejects spoofed sources.
+reply_mode = "spoof"
+
+# Relay device NOTIFY ssdp:alive/byebye onto the client network (source preserved).
+relay_notify = true
+multicast_ttl = 2
+
+# Used when RUST_LOG is unset. "debug" logs every dropped packet with a reason.
+log_level = "info"
+# Summary counters line; 0 disables it.
+stats_interval_secs = 900

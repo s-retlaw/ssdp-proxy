@@ -1,0 +1,19 @@
+# Run ssdp-proxy as a container on a host that has interfaces on both VLANs.
+#   1. Put your config in ./config.toml (copy config/ssdp-proxy.toml).
+#   2. docker compose up -d && docker compose logs -f
+#
+# Host networking is required: the proxy must see the host's real VLAN
+# interfaces (eth0/eth1, enp1s0.10, ...) to join multicast and send replies.
+services:
+  ssdp-proxy:
+    build:
+      context: ..
+      target: runtime
+    image: ssdp-proxy:latest
+    network_mode: host
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    read_only: true
+    volumes:
+      - ./config.toml:/etc/ssdp-proxy/config.toml:ro

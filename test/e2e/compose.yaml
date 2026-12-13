@@ -1,0 +1,87 @@
+# End-to-end test topology. Run via ./run.sh.
+#
+# Two *internal* bridge networks stand in for the VLANs: containers on one
+# cannot reach the other (like a router/firewall that drops unsolicited
+# device -> client unicast). Only the proxy has a leg on both networks.
+name: ssdp-e2e
+
+x-device: &device
+  image: python:3-alpine
+  volumes: ["./fake_device.py:/fake_device.py:ro"]
+  init: true
+
+x-client: &client
+  image: python:3-alpine
+  volumes: ["./e2e.py:/e2e.py:ro", "../../tools/ssdp-search.py:/ssdp-search.py:ro"]
+  # Like a real laptop/phone: a default route on its own LAN and strict
+  # reverse-path filtering. Spoofed-source replies must still be accepted.
+  cap_add: [NET_ADMIN]
+  sysctls:
+    net.ipv4.conf.all.rp_filter: "1"
+  profiles: ["test"]
+
+networks:
+  clients:
+    internal: true
+    ipam: { config: [{ subnet: 10.71.1.0/24 }] }
+  devices:
+    internal: true
+    ipam: { config: [{ subnet: 10.71.5.0/24 }] }
+
+services:
+  proxy:
+    build: { context: ../.., target: runtime }
+    image: ssdp-proxy:e2e
+    command: ["--config", "/etc/ssdp-proxy/${PROXY_MODE:-spoof}.toml"]
+    environment: ["RUST_LOG=${PROXY_LOG:-info}"]
+    # Least privilege: only CAP_NET_RAW, as in deploy/ssdp-proxy.service.
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    read_only: true
+    volumes:
+      - ./proxy-spoof.toml:/etc/ssdp-proxy/spoof.toml:ro
+      - ./proxy-relay_addr.toml:/etc/ssdp-proxy/relay_addr.toml:ro
+      - ./proxy-wrong-subnet.toml:/etc/ssdp-proxy/wrong-subnet.toml:ro
+    networks:
+      clients: { ipv4_address: 10.71.1.230, interface_name: eth0 }
+      devices: { ipv4_address: 10.71.5.123, interface_name: eth1 }
+    profiles: ["proxy"]
+
+  roku1:
+    <<: *device
+    command: [python3, /fake_device.py, --ip, 10.71.5.99, --name, roku1,
+              --st, "roku:ecp", --st, "urn:dial-multiscreen-org:service:dial:1", --noisy]
+    networks: { devices: { ipv4_address: 10.71.5.99 } }
+  roku2:
+    <<: *device
+    command: [python3, /fake_device.py, --ip, 10.71.5.166, --name, roku2,
+              --st, "roku:ecp", --st, "urn:dial-multiscreen-org:service:dial:1"]
+    networks: { devices: { ipv4_address: 10.71.5.166 } }
+  dial:
+    <<: *device
+    command: [python3, /fake_device.py, --ip, 10.71.5.136, --name, dial136, --reply-ephemeral,
+              --st, "urn:dial-multiscreen-org:service:dial:1"]
+    networks: { devices: { ipv4_address: 10.71.5.136 } }
+  renderer:
+    <<: *device
+    command: [python3, /fake_device.py, --ip, 10.71.5.50, --name, renderer,
+              --st, "urn:schemas-upnp-org:device:MediaRenderer:1"]
+    networks: { devices: { ipv4_address: 10.71.5.50 } }
+
+  # Misbehaving device: ~200 NOTIFY/s with an allowed NT, and 200 copies of
+  # every ssdp:all reply. The proxy must cap both.
+  flooder:
+    <<: *device
+    command: [python3, /fake_device.py, --ip, 10.71.5.77, --name, flooder,
+              --st, "urn:example:device:Flood:1", --notify-nt, "upnp:rootdevice",
+              --notify-every, "0.005", --reply-copies, "200"]
+    networks: { devices: { ipv4_address: 10.71.5.77 } }
+
+  tester:
+    <<: *client
+    entrypoint: ["sh", "-c", "ip route add default dev eth0 && exec python3 /e2e.py --ip 10.71.1.210 \"$$@\"", "--"]
+    networks: { clients: { ipv4_address: 10.71.1.210 } }
+  client2:
+    <<: *client
+    entrypoint: ["sh", "-c", "ip route add default dev eth0 && exec python3 /e2e.py --ip 10.71.1.191 \"$$@\"", "--"]
+    networks: { clients: { ipv4_address: 10.71.1.191 } }

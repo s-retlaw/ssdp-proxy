@@ -1,0 +1,41 @@
+# systemd unit for ssdp-proxy. Install:
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin ssdp-proxy
+#   sudo install -m 0755 ssdp-proxy /usr/local/bin/
+#   sudo install -D -m 0644 config/ssdp-proxy.toml /etc/ssdp-proxy/config.toml
+#   sudo install -m 0644 deploy/ssdp-proxy.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ssdp-proxy
+#
+# The proxy exits with status 1 if either interface lacks its expected IPv4
+# address (e.g. DHCP not done yet); Restart= retries until both are up.
+
+[Unit]
+Description=SSDP/DIAL discovery proxy between VLANs (ssdp-proxy)
+Documentation=https://github.com/s-retlaw/ssdp-proxy
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=ssdp-proxy
+Group=ssdp-proxy
+ExecStart=/usr/local/bin/ssdp-proxy --config /etc/ssdp-proxy/config.toml
+Restart=on-failure
+RestartSec=10s
+
+# Only privilege needed: raw IPv4 sends (reply_mode = "spoof" and NOTIFY relay).
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+
+# Optional extra sandboxing (not covered by the project's tests). These need
+# mount namespaces; inside an unprivileged LXC container without nesting they
+# fail with "Failed to set up mount namespacing". Uncomment on a VM/bare metal.
+#ProtectSystem=strict
+#ProtectHome=yes
+#PrivateTmp=yes
+#ProtectKernelTunables=yes
+#ProtectControlGroups=yes
+#RestrictAddressFamilies=AF_INET AF_NETLINK AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

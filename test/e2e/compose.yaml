@@ -32,19 +32,22 @@ services:
   proxy:
     build: { context: ../.., target: runtime }
     image: ssdp-proxy:e2e
-    command: ["--config", "/etc/ssdp-proxy/${PROXY_MODE:-spoof}.toml"]
+    entrypoint: ["/bin/sh", "/proxy-entry.sh"]
+    command: ["${PROXY_MODE:-spoof}"]
     environment: ["RUST_LOG=${PROXY_LOG:-info}"]
     # Least privilege: only CAP_NET_RAW, as in deploy/ssdp-proxy.service.
     cap_drop: [ALL]
     cap_add: [NET_RAW]
     read_only: true
+    tmpfs: [/tmp]
     volumes:
+      - ./proxy-entry.sh:/proxy-entry.sh:ro
       - ./proxy-spoof.toml:/etc/ssdp-proxy/spoof.toml:ro
       - ./proxy-relay_addr.toml:/etc/ssdp-proxy/relay_addr.toml:ro
       - ./proxy-wrong-subnet.toml:/etc/ssdp-proxy/wrong-subnet.toml:ro
     networks:
-      clients: { ipv4_address: 10.71.1.230, interface_name: eth0 }
-      devices: { ipv4_address: 10.71.5.123, interface_name: eth1 }
+      clients: { ipv4_address: 10.71.1.230 }
+      devices: { ipv4_address: 10.71.5.123 }
     profiles: ["proxy"]
 
   roku1:

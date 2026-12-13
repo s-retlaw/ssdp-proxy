@@ -32,8 +32,8 @@ dc up -d roku1 roku2 dial renderer flooder || exit 1
 sleep 1
 
 step "startup checks"
-expect 0 "--check passes with correct subnets" dc run --rm --no-deps proxy --check --config /etc/ssdp-proxy/spoof.toml
-expect 1 "--check fails when eth0 is not in the clients subnet" dc run --rm --no-deps proxy --check --config /etc/ssdp-proxy/wrong-subnet.toml
+expect 0 "--check passes with correct subnets" dc run --rm --no-deps proxy spoof --check
+expect 1 "--check fails when no interface is in the clients subnet" dc run --rm --no-deps proxy wrong-subnet --check
 
 step "baseline: no proxy"
 expect 0 "baseline" dc run --rm tester --mode baseline

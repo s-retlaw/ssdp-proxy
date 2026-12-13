@@ -55,7 +55,7 @@ CI (`.github/workflows/ci.yml`) runs all of these. Tagging `v*` builds the x86_6
 ## E2E topology (test/e2e)
 
 - Networks `clients` (10.71.1.0/24) and `devices` (10.71.5.0/24) are both `internal: true`, so they can't reach each other. This mimics a firewall that drops device → client traffic.
-- The proxy is at `10.71.1.230` (eth0) and `10.71.5.123` (eth1), with only `CAP_NET_RAW`.
+- The proxy is at `10.71.1.230` and `10.71.5.123`, with only `CAP_NET_RAW`. `proxy-entry.sh` finds the interface names by subnet, since Docker may attach networks in either order.
 - Fake devices:
   - `roku1` .99 and `roku2` .166: `roku:ecp` + DIAL, replying from port 1900. `roku1` also emits a disallowed NOTIFY and an M-SEARCH.
   - `dial` .136: DIAL, replying from ephemeral ports.
